@@ -1,0 +1,69 @@
+# .github/workflows/deploy.yml
+name: Deploy to Production
+
+on:
+  push:
+    # Trigger deployment ONLY when code is pushed directly to 'main'
+    # (This assumes all checks have passed on the PR before merging).
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    
+    # IMPORTANT: Add a 'needs' block here once your CI workflow is finalized.
+    # This ensures deployment never starts unless the CI/Test jobs pass successfully.
+    # needs: [ci_job_1, ci_job_2, ...] 
+    
+    environment: production # Use a GitHub Environment to manage secrets and access protection
+    
+    steps:
+      # 1. Setup Environment
+      # Use the custom composite action to handle checkout, node/pnpm setup, and dependency install.
+      - name: Setup Environment and Install Dependencies
+        uses: ./.github/actions/setup/ 
+        with:
+          # We need all dependencies to run the build command
+          install-deps: 'true' 
+          # Fetch full history is good practice, though not always required for deployment
+          fetch-depth: '0' 
+
+      # 2. Build Application
+      - name: Build Application for Production
+        # Replace 'pnpm build' with your specific framework's build command (e.g., pnpm next build)
+        run: pnpm build 
+
+      # 3. Deployment Step (Placeholder)
+      - name: Publish to Hosting Provider
+        # This is where you connect to your hosting platform (Vercel, AWS, Netlify, etc.)
+        run: echo "🚀 Starting deployment to production environment..."
+        
+        # Example of Vercel deployment (Requires VERCEL_TOKEN and PROJECT_ID secrets):
+        # uses: amondnet/vercel-action@v20
+        # with:
+        #   vercel-token: ${{ secrets.VERCEL_TOKEN }} 
+        #   vercel-org-id: ${{ secrets.ORG_ID }}
+        #   vercel-project-id: ${{ secrets.PROJECT_ID }}
+
+
+
+
+
+# 3. Deployment Step (DigitalOcean via SSH)
+# - name: Deploy to DigitalOcean Droplet
+#   uses: appleboy/ssh-action@v1.0.3 # A reliable SSH Action
+#   with:
+#     host: ${{ secrets.DO_HOST }} # e.g., 167.99.123.456
+#     username: ${{ secrets.DO_USERNAME }} # e.g., 'root' or 'ubuntu'
+#     key: ${{ secrets.ACTIONS_SSH_KEY }} # The private key saved as a GitHub Secret
+#     # Execute commands remotely on the Droplet
+#     script: |
+#       # 1. Stop the running service (e.g., using PM2 or systemd)
+#       sudo systemctl stop my-app-service
+      
+#       # 2. Sync the built files from the GitHub runner to the server
+#       rsync -avz --delete /home/runner/work/your-repo-name/your-repo-name/build/ /var/www/my-app/
+      
+#       # 3. Restart the service to load new code
+#       sudo systemctl start my-app-service

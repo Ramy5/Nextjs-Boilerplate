@@ -1,0 +1,64 @@
+# This script ensures linting, testing, and branch naming conventions are met
+# before a commit is allowed.
+
+echo "==============================="
+echo "⚙️ Starting Pre-Commit Checks..."
+echo "==============================="
+
+# ------------------------------------
+# 1. Run Lint-Staged (Linting & Formatting)
+# ------------------------------------
+echo "🔎 Running Lint-Staged for staged files..."
+pnpm lint-staged
+EXIT_CODE=$?
+if [ $EXIT_CODE -ne 0 ]; then
+  echo "❌📝 Linting and Formatting failed! Please fix all issues before committing."
+  exit $EXIT_CODE
+fi
+echo "✅📝 Linting and Formatting went well!"
+echo "==============================="
+
+# ------------------------------------
+# 2. Run Tests (Vitest)
+# ------------------------------------
+echo "🧪 Running Vitest tests..."
+pnpm vitest run # Ensures all tests execute and exit correctly
+EXIT_CODE=$?
+if [ $EXIT_CODE -ne 0 ]; then
+  echo "❌🧪 Tests failed! Please ensure all tests pass before committing."
+  exit $EXIT_CODE
+fi
+echo "✅🧪 Testing went well!"
+echo "==============================="
+
+# ------------------------------------
+# 3. Branch Naming Convention Check
+# ------------------------------------
+
+# Get the current branch name
+branch_name=$(git symbolic-ref --short HEAD)
+
+# Allowed Pattern: main, dev, or xx-type-PROJECT-1234-description
+# Types: fix, feat, chore, docs, refactor, style, test
+if ! echo "$branch_name" | grep -Eq '^(main|dev|[a-z]{2}-(fix|feat|chore|docs|refactor|style|test)-[A-Z]{2,4}-[0-9]+-[a-z0-9-]+)$'; then
+  echo "==============================="
+  echo "❌ Invalid branch name: $branch_name"
+  echo "==============================="
+  echo "Branch Naming Convention Failed. Examples of VALID names:"
+  echo ""
+  echo "  - Bypass Branches: main, dev"
+  echo "  - New Feature:     rs-feat-DASH-1234-add-user-profile-editing"
+  echo "  - Bug Fix:         rs-fix-BUG-42-correct-rtl-sidebar-alignment"
+  echo "  - Maintenance:     rs-chore-INFRA-9-update-pnpm-dependencies"
+  echo "  - Refactoring:     rs-refactor-CORE-501-simplify-logic"
+  echo "  - Documentation:   rs-docs-WIKI-101-update-api-usage-guide"
+  echo ""
+  echo "Required Pattern: [developer_name]-[type]-[PROJECT_CODE]-[TICKET_ID]-[description]"
+  exit 1
+fi
+
+echo "✅ Branch name is valid: $branch_name"
+echo "==============================="
+
+# If all checks pass, allow the commit
+exit 0

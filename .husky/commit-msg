@@ -1,0 +1,27 @@
+#!/bin/sh
+# This hook runs after the commit message has been entered but before the commit is finalized.
+# It ensures the message follows the rules defined in commitlint.config.cjs.
+
+. "$(dirname "$0")/_/husky.sh"
+
+echo "==============================="
+echo "📝 Validating Commit Message..."
+echo "==============================="
+
+# The commit message is available as the first argument (${1})
+# We use npx --no-install to execute commitlint quickly without needing a global install.
+# The --edit ${1} flag tells commitlint to check the current commit message file.
+npx --no-install commitlint --edit ${1}
+
+EXIT_CODE=$?
+
+if [ $EXIT_CODE -ne 0 ]; then
+  echo "❌ Commit message validation failed! Please follow the Conventional Commit rules and include the VOLT- ticket ID."
+  echo "Example of a VALID message: feat(VOLT-123): Add new endpoint for user profile"
+  exit $EXIT_CODE
+fi
+
+echo "✅ Commit message is valid."
+echo "==============================="
+
+# If commitlint passes, the script continues and allows the commit.

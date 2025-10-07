@@ -1,0 +1,171 @@
+# .github/workflows/ci.yml
+name: Continuous Integration (CI)
+
+on:
+  pull_request:
+    # Trigger CI only when a Pull Request targets the main development branches
+    branches: [main, dev]
+
+jobs:
+  # =========================================================================
+  # 1. BIOME (Code Formatting and Linting)
+  # Ensures code style consistency and catches basic structural errors.
+  # =========================================================================
+  biome:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+      
+      - name: Setup Biome
+        # Installs the Biome CLI tool
+        uses: biomejs/setup-biome@v2
+        with:
+          version: latest
+          
+      - name: Run Biome Check
+        # The 'ci' command checks code formatting and diagnostics without modifying files
+        run: biome ci --files-ignore-unknown=true .
+
+  # =========================================================================
+  # 2. BRANCH NAME CHECK
+  # Ensures branches follow the required naming convention (e.g., en-feat-TICKET-123-desc)
+  # NOTE: This job has a slightly different regex than our unified one.
+  # =========================================================================
+  branch-name-check:
+    runs-on: ubuntu-latest
+    # Determine the branch name regardless of push or pull_request context
+    env:
+      BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+
+    steps:
+      - name: Validate Branch Name
+        run: |
+          echo "🔍 Checking branch: $BRANCH_NAME"
+          # NOTE: Using the regex as provided in the user's initial prompt for this file.
+          # The regex is: ^(main|dev|[a-z]{2}-(fix|feat|chore|add)-[A-Z]+-[0-9]+-[a-z0-9-]+)$
+          if [[ ! "$BRANCH_NAME" =~ ^(main|dev|[a-z]{2}-(fix|feat|chore|add)-[A-Z]+-[0-9]+-[a-z0-9-]+)$ ]]; then
+            echo "❌ Invalid branch name: '$BRANCH_NAME'"
+            echo "✅ Allowed: main, dev, or xx-type-ABC-1234-description"
+            exit 1
+          fi
+          echo "✅ Branch name is valid: $BRANCH_NAME"
+
+  # =========================================================================
+  # 3. COMMIT LINT (Commit Message Validation)
+  # Ensures every commit message follows the Conventional Commits specification.
+  # =========================================================================
+  commit-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      
+      # Use the custom setup action to get Node and pnpm environment.
+      # install-deps: false is used here because we only need to install 'commitlint' globally/locally
+      # and we don't need all project dependencies, saving time.
+      - name: Setup Environment (Node/pnpm only)
+        uses: ./.github/actions/setup
+        with:
+          install-deps: 'false' # Optimization: Skip full dependency install
+
+      - name: Install Commitlint CLI
+        # Install the tool necessary to run the check
+        run: pnpm add -D @commitlint/cli @commitlint/config-conventional
+
+      # Validate ALL commits in the Pull Request range
+      - name: Validate PR Commits
+        if: github.event_name == 'pull_request'
+        run: npx commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }} --verbose
+
+  # =========================================================================
+  # 4. TSC (TypeScript Check)
+  # Ensures the code has no type errors.
+  # =========================================================================
+  tsc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          
+      # Use the custom setup action, which will install all dependencies by default
+      - name: Setup Environment and Install Dependencies
+        uses: ./.github/actions/setup
+
+      - name: Run TypeScript Compiler Check
+        # The --noEmit flag checks types without compiling/outputting JS files
+        run: pnpm tsc --noEmit --pretty false
+
+  # =========================================================================
+  # 5. VITEST (Unit and Integration Tests)
+  # Ensures new code does not break existing functionality.
+  # =========================================================================
+  vitest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          
+      # Use the custom setup action to get everything ready
+      - name: Setup Environment and Install Dependencies
+        uses: ./.github/actions/setup
+
+      - name: Run Vitest Tests with Coverage
+        run: pnpm vitest run --coverage
+
+      - name: Upload Coverage Report Artifact
+        # Uploads the report so it can be viewed later or used by third-party tools
+        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: vitest-coverage
+          path: coverage/
+          retain-days: 30
+
+  # =========================================================================
+  # 6. PLAYWRIGHT (End-to-End Tests)
+  # The final safety net: tests the full application flow in a real browser.
+  # =========================================================================
+  playwright:
+    runs-on: ubuntu-latest
+    # Requires all previous quick checks to pass before running the long E2E tests
+    needs: [biome, branch-name-check, commit-lint, tsc, vitest]
+    
+    # This complex IF condition ensures Playwright runs only for PRs targeting 'main' or 'dev'
+    if: |
+      (github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'dev')) ||
+      (github.event_name == 'pull_request' && (github.base_ref == 'main' || github.base_ref == 'dev'))
+      
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          
+      # Use the custom setup action
+      - name: Setup Environment and Install Dependencies
+        uses: ./.github/actions/setup
+
+      # Cache Playwright browsers to speed up subsequent runs
+      - name: Cache Playwright Browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install Playwright Browsers
+        # Installs Chromium, Firefox, and WebKit on the runner
+        run: pnpm exec playwright install --with-deps
+
+      - name: Run Playwright E2E Tests
+        run: pnpm playwright test
+
+      - name: Upload Playwright Report Artifact
+        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 30

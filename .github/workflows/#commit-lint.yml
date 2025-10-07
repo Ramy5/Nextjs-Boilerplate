@@ -1,0 +1,54 @@
+# .github/workflows/commit-lint.yml
+name: Commit Lint
+
+# Trigger the workflow on pushes (to check the last commit) and pull requests 
+# (to check all commits in the PR range).
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  commitlint:
+    runs-on: ubuntu-latest
+    steps:
+      
+      # ➡️ 1. Use the custom Composite Action for environment setup ⬅️
+      # This single step replaces manual actions for Checkout, pnpm install, and Node setup.
+      - name: Setup Environment (Node, pnpm, Install Deps)
+        # Calls your custom action from the relative path: ./.github/actions/setup/
+        uses: ./.github/actions/setup/ 
+        with:
+          # We explicitly set 'true' to install dependencies (including commitlint)
+          install-deps: 'true' 
+          # Fetch full history for accurate commit comparison in PRs
+          fetch-depth: '0' 
+
+      # 2. Optional: Print versions for debugging/logging
+      - name: Print versions (Optional)
+        run: |
+          echo "git: $(git --version)"
+          echo "node: $(node --version)"
+          echo "pnpm: $(pnpm --version)"
+          # commitlint is available because 'pnpm install' ran in the setup step
+          echo "commitlint: $(npx commitlint --version)" 
+
+      # 3. Validate the last commit on a direct 'push' 
+      - name: Validate Last Commit on Push
+        if: github.event_name == 'push'
+        # --last checks only the most recent commit in the current branch
+        run: npx commitlint --last --verbose
+
+      # 4. Validate ALL commits in a 'pull_request'
+      - name: Validate PR Commits
+        if: github.event_name == 'pull_request'
+        # Compares all commits between the base branch (target) and the head branch (source)
+        run: npx commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }} --verbose
+
+# =========================================
+# VALID COMMIT MESSAGE EXAMPLES:
+# (Enforced by commitlint.config.cjs)
+# =========================================
+# feat(VOLT-123): add new authentication endpoint
+# fix(VOLT-45): fix memory leak in logging service
+# chore(VOLT-6): update node version to 20.x

@@ -1,0 +1,40 @@
+name: "Setup"
+description: "Checkout code, setup Node + pnpm, and optionally install dependencies"
+
+inputs:
+  install-deps:
+    description: "Whether to install dependencies"
+    required: false
+    default: "true"
+  fetch-depth:
+    description: "Depth for git checkout (0 for full history)"
+    required: false
+    default: "0" # 0 means full history
+
+runs:
+  using: "composite"
+  steps:
+    # 1. NEW STEP: Checkout Code (First thing to do)
+    - name: Checkout Repository
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: ${{ inputs.fetch-depth }}
+
+    # 2. Install pnpm
+    - name: Install pnpm
+      uses: pnpm/action-setup@v4
+      with:
+        version: latest
+
+    # 3. Setup Node
+    - name: Setup Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: lts/*
+        cache: pnpm
+
+    # 4. Install dependencies
+    - name: Install dependencies
+      if: inputs.install-deps == 'true'
+      run: pnpm install --frozen-lockfile
+      shell: bash
